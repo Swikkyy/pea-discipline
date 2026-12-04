@@ -1,0 +1,56 @@
+name: PEA Discipline
+
+on:
+  schedule:
+    # Heure de Paris = UTC+1 (hiver) / UTC+2 (été). On planifie les 2 cas ;
+    # main.py ignore le doublon hors créneau (14h15-15h15 et 18h00-19h10, Paris).
+    - cron: "30 12,13 * * 1-5"   # 14h30 Paris
+    - cron: "15 16,17 * * 1-5"   # 18h15 Paris (vendredi = bilan hebdo)
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Mode de rapport"
+        default: auto
+        type: choice
+        options: [auto, midday, close, weekly]
+
+permissions:
+  contents: write   # nécessaire pour sauvegarder data/lessons_history.json
+
+concurrency:
+  group: pea-discipline
+  cancel-in-progress: false
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Run
+        env:
+          DISCORD_WEBHOOK_PEA: ${{ secrets.DISCORD_WEBHOOK_PEA }}
+          DISCORD_WEBHOOK_LOGS_PEA: ${{ secrets.DISCORD_WEBHOOK_LOGS_PEA }}
+          PEA_MONTHLY_BUDGET: ${{ vars.PEA_MONTHLY_BUDGET || '110' }}
+          BROKER_FEE_PCT: ${{ vars.BROKER_FEE_PCT || '0.5' }}
+          BROKER_FEE_MIN: ${{ vars.BROKER_FEE_MIN || '1.0' }}
+          REPORT_MODE: ${{ github.event.inputs.mode || 'auto' }}
+          # L'historique ne s'écrit que sur les exécutions planifiées (les tests manuels n'usent pas les leçons)
+          PROFESSOR_RECORD: ${{ github.event_name == 'schedule' && '1' || '0' }}
+        run: python main.py
+      - name: Sauvegarder les historiques (leçons et conseils)
+        if: success() && github.event_name == 'schedule'
+        run: |
+          if [ -n "$(git status --porcelain data/)" ]; then
+            git config user.name "pea-professor[bot]"
+            git config user.email "actions@users.noreply.github.com"
+            git add data/*.json
+            git commit -m "chore(professeur): maj historiques leçons et conseils"
+            git pull --rebase --autostash || true
+            git push
+          fi
