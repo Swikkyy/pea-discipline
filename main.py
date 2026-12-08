@@ -71,6 +71,8 @@ def main() -> int:
                 extra.append(tip_embed)
 
         send_report(plan, macro, mode, extra_embeds=extra)
+        print(f"OK — mode={mode}, {len(snapshots)} actifs, {len(macro)} actus, "
+              f"leçon={lesson.lesson_id if lesson else '-'}, conseil={tip.tip_id if tip else '-'}")
 
         # Les historiques ne sont écrits qu'après un envoi réussi.
         for label, obj, fn in (("professeur", lesson, record_lesson), ("coach", tip, record_tip)):
