@@ -98,6 +98,8 @@ def send_report(plan: Plan, macro: list, mode: str, extra_embeds: list[dict] | N
     extra_embeds = extra_embeds or []
     webhook = os.getenv(WEBHOOK_PEA_ENV, "").strip()
     if not webhook:
+        if os.getenv("GITHUB_ACTIONS") == "true":
+            raise RuntimeError(f"{WEBHOOK_PEA_ENV} manquant dans les Secrets GitHub")
         print(f"[dry-run] {WEBHOOK_PEA_ENV} absent. Contenu :")
         for e in embeds + extra_embeds:
             print("\n#", e["title"], "\n", e.get("description", ""))
