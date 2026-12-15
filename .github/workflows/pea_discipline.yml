@@ -1,13 +1,6 @@
 name: PEA Discipline
 
 on:
-  schedule:
-    # Heure de Paris = UTC+1 (hiver) / UTC+2 (été). Un cron par saison ;
-    # main.py ne retient que celui qui correspond à l'heure d'aujourd'hui.
-    - cron: "30 12 * * 1-5"   # 14h30 Paris (été)
-    - cron: "30 13 * * 1-5"   # 14h30 Paris (hiver)
-    - cron: "15 16 * * 1-5"   # 18h15 Paris (été) — vendredi = bilan hebdo
-    - cron: "15 17 * * 1-5"   # 18h15 Paris (hiver) — vendredi = bilan hebdo
   workflow_dispatch:
     inputs:
       mode:
@@ -15,9 +8,13 @@ on:
         default: auto
         type: choice
         options: [auto, midday, close, weekly]
+      record:
+        description: "Enregistrer l'historique des leçons (1 = oui)"
+        default: "0"
+        type: string
 
 permissions:
-  contents: write   # nécessaire pour sauvegarder data/lessons_history.json
+  contents: write
 
 concurrency:
   group: pea-discipline
@@ -42,12 +39,10 @@ jobs:
           BROKER_FEE_PCT: ${{ vars.BROKER_FEE_PCT || '0.5' }}
           BROKER_FEE_MIN: ${{ vars.BROKER_FEE_MIN || '1.0' }}
           REPORT_MODE: ${{ github.event.inputs.mode || 'auto' }}
-          SCHEDULE_CRON: ${{ github.event.schedule }}
-          # L'historique ne s'écrit que sur les exécutions planifiées (les tests manuels n'usent pas les leçons)
-          PROFESSOR_RECORD: ${{ github.event_name == 'schedule' && '1' || '0' }}
+          PROFESSOR_RECORD: ${{ github.event.inputs.record == '1' && '1' || '0' }}
         run: python main.py
       - name: Sauvegarder les historiques (leçons et conseils)
-        if: success() && github.event_name == 'schedule'
+        if: success() && github.event.inputs.record == '1'
         run: |
           if [ -n "$(git status --porcelain data/)" ]; then
             git config user.name "pea-professor[bot]"
