@@ -16,11 +16,32 @@ def resolve_mode(now: datetime) -> str | None:
         return forced
     if now.weekday() >= 5:
         return None
+
+    cron = os.getenv("SCHEDULE_CRON", "").strip()
+    if cron:
+        # Exécution planifiée : le créneau est déduit de l'heure UTC du cron qui a déclenché le run.
+        # Tolère les retards de GitHub (jusqu'à 3 h) et écarte le cron « de l'autre saison ».
+        try:
+            parts = cron.split()
+            cron_min, cron_hour = int(parts[0]), int(parts[1])
+        except (ValueError, IndexError):
+            return None
+        offset = int(now.utcoffset().total_seconds() // 3600)  # 1 en hiver, 2 en été
+        paris_hour = cron_hour + offset
+        late = (now.hour * 60 + now.minute) - (paris_hour * 60 + cron_min)
+        if not -10 <= late <= 180:
+            return None
+        if paris_hour == 14:
+            return "midday"
+        if paris_hour == 18:
+            return "weekly" if now.weekday() == 4 else "close"
+        return None
+
+    # Lancement manuel en mode auto : fenêtres horaires.
     minutes = now.hour * 60 + now.minute
-    # Fenêtres serrées : filtrent le doublon de cron dû à l'heure d'été/hiver.
-    if 14 * 60 + 15 <= minutes <= 15 * 60 + 15:
+    if 14 * 60 <= minutes <= 16 * 60 + 30:
         return "midday"
-    if 18 * 60 <= minutes <= 19 * 60 + 10:
+    if 18 * 60 <= minutes <= 21 * 60:
         return "weekly" if now.weekday() == 4 else "close"
     return None
 
